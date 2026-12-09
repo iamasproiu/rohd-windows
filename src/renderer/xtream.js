@@ -14,6 +14,21 @@ export class Xtream {
     this.base = base.replace(/\/*$/, '/');
     this.username = username;
     this.password = password;
+    // Serverul de redare pentru live, ca in Android/Tizen: din server_info, nu adresa tastata.
+    this.streamBase = this.base;
+    this.xui = false;
+  }
+
+  /**
+   * Dupa login: adresa de redare vine din server_info (server_protocol, url, port/https_port),
+   * iar pe serverele XUI adresa live nu are "live/" (asa face aplicatia Android).
+   */
+  useServerInfo(si) {
+    if (!si) return;
+    this.xui = si.xui === true || String(si.xui) === 'true';
+    const protocol = si.server_protocol === 'https' ? 'https' : 'http';
+    const port = protocol === 'https' ? si.https_port : si.port;
+    if (si.url) this.streamBase = `${protocol}://${si.url}${port ? ':' + port : ''}/`;
   }
 
   call(action, params) {
@@ -54,7 +69,8 @@ export class Xtream {
 
   // --- URL-uri de redare ---
   liveUrl(streamId, ext = 'm3u8') {
-    return `${this.base}live/${enc(this.username)}/${enc(this.password)}/${streamId}.${ext}`;
+    const prefix = this.xui ? '' : 'live/';
+    return `${this.streamBase}${prefix}${enc(this.username)}/${enc(this.password)}/${streamId}.${ext}`;
   }
   movieUrl(streamId, ext) {
     return `${this.base}movie/${enc(this.username)}/${enc(this.password)}/${streamId}.${ext || 'mp4'}`;

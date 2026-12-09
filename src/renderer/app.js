@@ -139,6 +139,8 @@ async function signIn(acct, silent = false) {
   if (ui.status && ui.status.toLowerCase() !== 'active') {
     throw new Error('Cont ' + ui.status + '. Contactează suportul RO HD.');
   }
+  api.useServerInfo(res.server_info);
+  console.info('[login] server redare', api.xui ? '(xui)' : '', api.streamBase.replace(/\/\/[^/]*@/, '//'));
   state.account = acct;
   state.api = api;
   state.userInfo = ui;
@@ -809,6 +811,9 @@ function liveFormatFor(streamId) {
   if (state.liveFormat === 'hls' || state.liveFormat === 'ts') return { fmt: state.liveFormat, why: 'setare' };
   const p = panelFormat();
   if (p !== 'auto') return { fmt: p, why: 'panou' };
+  // Ca in Android (LoadLogin): formatele permise contului. "m3u8" in lista -> HLS, altfel TS.
+  const allowed = ((state.userInfo && state.userInfo.allowed_output_formats) || []).map(String);
+  if (allowed.length) return { fmt: allowed.includes('m3u8') ? 'hls' : 'ts', why: 'cont' };
   return { fmt: 'hls', why: 'automat' };
 }
 
