@@ -2,7 +2,11 @@
 // Client Xtream Codes. Toate cererile JSON trec prin main process (fara CORS).
 
 export const proxy = (url) => '/p/s?u=' + b64url(url);
-export const proxyImg = (url) => (url ? '/p/i?u=' + b64url(url) : '');
+// Imaginile merg pe un server local separat (vezi src/main/server.js -> start), ca sa nu
+// ocupe conexiunile de care au nevoie streamurile.
+let imgBase = '';
+export const setImageBase = (b) => { imgBase = b || ''; };
+export const proxyImg = (url) => (url ? imgBase + '/p/i?u=' + b64url(url) : '');
 
 export function b64url(str) {
   return btoa(unescape(encodeURIComponent(str)))

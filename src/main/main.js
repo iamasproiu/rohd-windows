@@ -11,6 +11,8 @@ let store;
 let win = null;
 let httpServer = null;
 let proxyPort = 0;
+let imgServer = null;
+let imgPort = 0;
 let blockerId = null;
 
 // O singura instanta
@@ -84,6 +86,8 @@ app.whenReady().then(async () => {
     const started = await server.start();
     httpServer = started.server;
     proxyPort = started.port;
+    imgServer = started.imgServer;
+    imgPort = started.imgPort;
   } catch (e) {
     dialog.showErrorBox('RO HD', 'Nu pot porni serverul local: ' + e.message);
     app.quit();
@@ -98,6 +102,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   if (httpServer) httpServer.close();
+  if (imgServer) imgServer.close();
   app.quit();
 });
 
@@ -199,6 +204,7 @@ ipcMain.handle('app:info', () => ({
   name: CONFIG.APP_NAME,
   version: CONFIG.APP_VERSION,
   proxyPort,
+  imgPort,
   userAgent: server.getUserAgent(),
   ...portalConfig()
 }));

@@ -57,7 +57,7 @@ function rewritePlaylist(text, baseUrl, prefix) {
 }
 
 // GET upstream cu urmarirea redirecturilor (panoul XUI da 302 catre load balancer).
-function upstream(url, headers, cb, redirects = 0) {
+function upstream(url, headers, cb, redirects = 0, timeoutMs = 30000) {
   let target;
   try { target = new URL(url); } catch (e) { return cb(e); }
   const mod = target.protocol === 'https:' ? https : http;
@@ -70,11 +70,11 @@ function upstream(url, headers, cb, redirects = 0) {
     if (loc && res.statusCode >= 300 && res.statusCode < 400) {
       if (redirects >= 6) return cb(new Error('Prea multe redirecturi'));
       res.resume();
-      return upstream(new URL(loc, target).toString(), headers, cb, redirects + 1);
+      return upstream(new URL(loc, target).toString(), headers, cb, redirects + 1, timeoutMs);
     }
     cb(null, res, target.toString());
   });
-  req.setTimeout(30000, () => req.destroy(new Error('Timeout la sursa')));
+  req.setTimeout(timeoutMs, () => req.destroy(new Error('Timeout la sursa')));
   req.on('error', (e) => cb(e));
   req.end();
 }
@@ -96,9 +96,33 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
-function start() {
+// Imaginile renunta mai repede: un logo lent nu are voie sa tina o conexiune 30 de secunde.
+const IMAGE_TIMEOUT_MS = 10000;
+
+function listen(server) {
   return new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve(server.address().port));
+  });
+}
+
+/**
+ * Doua servere locale cu acelasi handler, pe porturi diferite:
+ *  - unul pentru interfata si streamuri,
+ *  - unul doar pentru imagini (logo-uri, postere).
+ * Chromium deschide maxim 6 conexiuni spre aceeasi adresa:port. Cu un singur server,
+ * cateva logo-uri lente blocau toate cele 6 si canalul TV astepta la coada fara imagine.
+ */
+async function start() {
+  const server = http.createServer(handler);
+  const imgServer = http.createServer(handler);
+  const port = await listen(server);
+  const imgPort = await listen(imgServer);
+  return { server, port, imgServer, imgPort };
+}
+
+function handler(req, res) {
+  {
       const parsed = new URL(req.url, 'http://127.0.0.1');
       const p = parsed.pathname;
 
@@ -117,6 +141,11 @@ function start() {
             return;
           }
           const ct = up.headers['content-type'] || '';
+          if (p === '/p/s' && process.env.ROHD_DEBUG) {
+            // fara utilizator/parola: doar host si ultimul segment
+            const fu = new URL(finalUrl);
+            console.log('[proxy]', up.statusCode, ct, fu.host, '.../' + fu.pathname.split('/').pop());
+          }
           if (p === '/p/s' && isPlaylist(ct, finalUrl)) {
             let body = '';
             up.setEncoding('utf8');
@@ -140,16 +169,12 @@ function start() {
           res.writeHead(up.statusCode || 200, headers);
           up.pipe(res);
           res.on('close', () => up.destroy());
-        });
+        }, 0, p === '/p/i' ? IMAGE_TIMEOUT_MS : 30000);
         return;
       }
 
       serveStatic(req, res, p);
-    });
-
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
-  });
+  }
 }
 
 module.exports = { start, enc, setUserAgent, getUserAgent, DEFAULT_UA };

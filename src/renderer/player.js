@@ -33,7 +33,9 @@ export function destroy() {
 export async function play(video, url, opts = {}) {
   destroy();
   const src = proxy(url);
-  const ct = await probe(src);
+  // Live: fara proba. Formatul e deja cunoscut din adresa (.m3u8 / .ts), iar proba ar deschide
+  // o a doua conexiune spre server - conturile cu o singura conexiune ar fi refuzate.
+  const ct = opts.live ? '' : await probe(src);
   const isHls = /mpegurl|m3u/.test(ct) || /\.m3u8(\?|$)/i.test(url);
   const isTs = /mp2t|mpegts|octet-stream/.test(ct) || /\.ts(\?|$)/i.test(url);
   const engine = isHls ? 'hls' : (isTs ? 'mpegts' : (/mp4|webm|matroska/.test(ct) ? 'native' : 'mpegts'));

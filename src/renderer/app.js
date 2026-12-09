@@ -1,5 +1,5 @@
 'use strict';
-import { Xtream, proxyImg } from './xtream.js';
+import { Xtream, proxyImg, setImageBase } from './xtream.js';
 import * as Player from './player.js';
 
 const CLIENT_AREA = 'https://clienti.rohdweb.live/clientarea.php';
@@ -31,6 +31,7 @@ const state = {
 
 async function boot() {
   state.info = await window.rohd.info();
+  if (state.info.imgPort) setImageBase('http://127.0.0.1:' + state.info.imgPort);
   document.title = state.info.name + ' ' + state.info.version;
 
   state.favorites = await window.rohd.store.get('favorites', { live: [], movie: [], series: [] });
@@ -140,6 +141,7 @@ async function signIn(acct, silent = false) {
     throw new Error('Cont ' + ui.status + '. Contactează suportul RO HD.');
   }
   api.useServerInfo(res.server_info);
+  diag('login ok, xui=' + api.xui, 'redare=' + api.streamBase, 'formate=' + JSON.stringify(ui.allowed_output_formats || []));
   console.info('[login] server redare', api.xui ? '(xui)' : '', api.streamBase.replace(/\/\/[^/]*@/, '//'));
   state.account = acct;
   state.api = api;
@@ -798,6 +800,24 @@ function closePlayer() {
  *  4. implicit HLS (.m3u8), cu trecere automata pe MPEG-TS daca nu porneste.
  */
 const formatOverride = new Map(); // streamId -> 'hls' | 'ts'
+
+// Jurnal de diagnostic (ultimele 100 de evenimente), fara utilizator/parola in adrese.
+window.__rohdLog = [];
+const hideCreds = (u) => {
+  if (!state.account) return u;
+  let out = String(u);
+  const vals = [state.account.password, encodeURIComponent(state.account.password), state.account.username];
+  for (const v of vals.filter(Boolean).sort((a, b) => b.length - a.length)) {
+    if (v) out = out.split(v).join('***');
+  }
+  return out;
+};
+function diag(...a) {
+  const line = new Date().toISOString().slice(11, 19) + ' ' + a.map((x) => hideCreds(typeof x === 'string' ? x : JSON.stringify(x))).join(' ');
+  window.__rohdLog.push(line);
+  if (window.__rohdLog.length > 100) window.__rohdLog.shift();
+  console.info('[rohd]', line);
+}
 const START_TIMEOUT_MS = 15000;
 
 function panelFormat() {
@@ -822,6 +842,7 @@ let playToken = 0;
 let startTimer = null;
 
 async function startStream(url, title, live, retry) {
+  diag('play', live ? 'live' : 'vod', retry ? retry.fmt + '/' + retry.why : '-', url);
   isLiveNow = live;
   const token = ++playToken;
   let started = false;
@@ -843,20 +864,22 @@ async function startStream(url, title, live, retry) {
     return true;
   };
 
-  const onPlaying = () => { started = true; clearTimeout(startTimer); video.removeEventListener('playing', onPlaying); };
+  const onPlaying = () => { diag('playing', video.videoWidth + 'x' + video.videoHeight); started = true; clearTimeout(startTimer); video.removeEventListener('playing', onPlaying); };
   video.addEventListener('playing', onPlaying);
   if (retry) startTimer = setTimeout(() => fallback('nu a pornit in ' + START_TIMEOUT_MS / 1000 + 's'), START_TIMEOUT_MS);
 
   try {
     await Player.play(video, url, {
       live,
-      onEngine: (engine) => {
+      onEngine: (engine, ct) => {
         if (token !== playToken) return;
+        diag('engine', engine, 'content-type=' + ct);
         const src = retry ? retry.why : (live ? 'automat' : '');
         $('#pl-engine').textContent = (ENGINE_LABEL[engine] || engine) + (src ? ' · ' + src : '');
       },
       onError: (msg, info) => {
         if (token !== playToken) return;
+        diag('error', msg);
         if (info && info.format && fallback(msg)) return;
         showPlayerError(msg);
       }
