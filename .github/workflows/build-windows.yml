@@ -1,0 +1,53 @@
+name: Build RO HD pentru Windows
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+# Necesar ca pasul de release sa poata crea GitHub Release-ul (implicit tokenul e doar de citire).
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instaleaza dependintele
+        run: npm ci
+
+      - name: Construieste instalerul .exe
+        # --publish never: electron-builder doar construieste; release-ul il face pasul de mai jos.
+        run: npm run dist -- --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Daca adaugi in repo secretele WINDOWS_CERT (certificatul .pfx in
+          # base64) si WINDOWS_CERT_PASSWORD, instalerul iese SEMNAT si dispare
+          # avertismentul "Unknown publisher". Fara ele, buildul merge nesemnat.
+          CSC_LINK: ${{ secrets.WINDOWS_CERT }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+
+      - name: Urca instalerul ca artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RO-HD-Windows
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+          if-no-files-found: error
+
+      # La un tag "v1.0.1" instalerul ajunge automat intr-un GitHub Release.
+      - name: Publica release la tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true

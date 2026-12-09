@@ -1,0 +1,9 @@
+[
+  { "wait": 3000 },
+  { "eval": "document.querySelector('#login-user').value='${ROHD_TEST_USER}';document.querySelector('#login-pass').value='${ROHD_TEST_PASS}';document.querySelector('#login-btn').click();'ok'", "name": "login" },
+  { "wait": 12000 },
+  { "eval": "document.querySelector('.hero-actions .btn').textContent", "name": "buton hero" },
+  { "eval": "document.querySelector('.hero-actions .btn').click();'play hero'", "name": "play din hero" },
+  { "wait": 16000, "shot": "60-hero-play" },
+  { "eval": "JSON.stringify({w:video.videoWidth,dur:Math.round(video.duration),t:Math.round(video.currentTime),paused:video.paused,engine:document.querySelector('#pl-engine').textContent,err:document.querySelector('#pl-error').classList.contains('hidden')?null:document.querySelector('#pl-error').textContent})", "name": "player hero" }
+]

@@ -1,0 +1,78 @@
+{
+  "name": "rohd-windows",
+  "productName": "RO HD",
+  "version": "1.2.0",
+  "description": "RO HD - Televiziune, filme si seriale pentru Windows",
+  "author": {
+    "name": "RO HD",
+    "email": "suportrohd@gmail.com"
+  },
+  "homepage": "https://romaniahd.live",
+  "license": "UNLICENSED",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64",
+    "dist:portable": "electron-builder --win portable --x64",
+    "pack": "electron-builder --dir"
+  },
+  "dependencies": {
+    "hls.js": "^1.5.17",
+    "mpegts.js": "^1.7.3"
+  },
+  "devDependencies": {
+    "electron": "^32.2.7",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "live.romaniahd.desktop",
+    "productName": "RO HD",
+    "artifactName": "RO-HD-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "legalTrademarks": "RO HD",
+      "verifyUpdateCodeSignature": false,
+      "signtoolOptions": {
+        "publisherName": "RO HD",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "RO HD",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "RO-HD-Portable-${version}.${ext}"
+    },
+    "copyright": "Copyright © 2026 RO HD"
+  }
+}
