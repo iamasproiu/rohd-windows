@@ -13,5 +13,11 @@ contextBridge.exposeInMainWorld('rohd', {
   },
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   keepAwake: (on) => ipcRenderer.invoke('app:keepAwake', on),
-  fullscreen: (on) => ipcRenderer.invoke('win:fullscreen', on)
+  fullscreen: (on) => ipcRenderer.invoke('win:fullscreen', on),
+  win: {
+    minimize: () => ipcRenderer.invoke('win:minimize'),
+    toggleMaximize: () => ipcRenderer.invoke('win:toggleMaximize'),
+    close: () => ipcRenderer.invoke('win:close'),
+    onState: (cb) => ipcRenderer.on('win:state', (_e, s) => cb(s))
+  }
 });

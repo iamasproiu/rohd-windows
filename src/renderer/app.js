@@ -29,14 +29,33 @@ const state = {
 
 /* ============================================================ pornire */
 
+/* Bara ferestrei: pe Windows/Linux desenam noi butoanele, pe macOS raman cele native. */
+function setupWindowChrome(platform) {
+  document.body.classList.add(platform === 'darwin' ? 'mac' : 'win');
+  const ctl = $('#winctl');
+  ctl.querySelector('[data-act=min]').onclick = () => window.rohd.win.minimize();
+  ctl.querySelector('[data-act=max]').onclick = () => window.rohd.win.toggleMaximize();
+  ctl.querySelector('[data-act=close]').onclick = () => window.rohd.win.close();
+  window.rohd.win.onState(({ maximized, fullscreen }) => {
+    document.body.classList.toggle('maximized', maximized);
+    document.body.classList.toggle('fullscreen', fullscreen);
+  });
+  // Bara de sus devine opaca doar dupa ce derulezi (ca la Netflix).
+  $('#view').addEventListener('scroll', (e) => {
+    $('#app').classList.toggle('scrolled', e.target.scrollTop > 24);
+  }, { passive: true });
+}
+
 async function boot() {
   state.info = await window.rohd.info();
   if (state.info.imgPort) setImageBase('http://127.0.0.1:' + state.info.imgPort);
+  setupWindowChrome(state.info.platform);
   document.title = state.info.name + ' ' + state.info.version;
 
   state.favorites = await window.rohd.store.get('favorites', { live: [], movie: [], series: [] });
   state.recent = await window.rohd.store.get('recent', []);
   state.liveFormat = await window.rohd.store.get('live_format', 'auto');
+  state.progress = await window.rohd.store.get('progress', {});
 
   await loadPortal();
 }
@@ -194,6 +213,9 @@ $('#btn-notif').onclick = () => showNotifications();
 
 function switchView(view) {
   state.view = view;
+  $('#view').classList.toggle('home', view === 'home');
+  $('#view').scrollTop = 0;
+  $('#app').classList.remove('scrolled');
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
   $('#search').value = '';
   if (view === 'home') renderHome();
@@ -234,9 +256,10 @@ async function renderHome() {
   const rails = el('div');
   v.appendChild(rails);
 
-  if (state.recent.length) {
-    rails.appendChild(buildRail('Continuă vizionarea', state.recent.slice(0, 18)));
-  }
+  const cont = el('div');
+  cont.id = 'continue-rows';
+  rails.appendChild(cont);
+  renderContinue();
 
   // Randurile se incarca in paralel, dar cererile sunt oricum serializate
   // de coada din procesul principal (max 4 simultan).
@@ -244,6 +267,17 @@ async function renderHome() {
   loadRail(rails, 'Seriale', 'series', () => switchView('series'));
   loadRail(rails, 'Canale TV', 'live', () => switchView('live'));
   loadHero(hero);
+}
+
+// „Continuă vizionarea", separat: canalele TV (logo patrat) si filmele (postere).
+function renderContinue() {
+  const cont = $('#continue-rows');
+  if (!cont) return;
+  cont.innerHTML = '';
+  const recentLive = state.recent.filter((x) => x.type === 'live');
+  const recentVod = state.recent.filter((x) => x.type !== 'live');
+  if (recentLive.length) cont.appendChild(buildRail('Continuă la TV', recentLive.slice(0, 20)));
+  if (recentVod.length) cont.appendChild(buildRail('Continuă filmele', recentVod.slice(0, 20)));
 }
 
 async function loadHero(hero) {
@@ -473,21 +507,27 @@ function gridFor(items) {
   return holder;
 }
 
+// Canal TV: placa patrata (logo-urile din panou sunt 512x512), numele si emisiunea dedesubt.
 function liveCard(item, list) {
   const c = el('div', 'chcard');
+  const art = el('div', 'ch-art');
   const img = el('img');
+  img.loading = 'lazy';
   img.src = item.logo ? proxyImg(item.logo) : 'logo.png';
-  img.onerror = () => { img.src = 'logo.png'; };
-  c.appendChild(img);
+  img.onerror = () => { img.src = 'logo.png'; img.classList.add('fallback'); };
+  art.appendChild(img);
+  art.appendChild(el('span', 'live-dot', 'LIVE'));
+  c.appendChild(art);
   const meta = el('div', 'meta');
   meta.appendChild(el('div', 'n', item.name));
   const epg = el('div', 'e', item.num ? 'Canal ' + item.num : '');
   meta.appendChild(epg);
   c.appendChild(meta);
 
-  const star = el('span', 'fav-star' + (isFav('live', item.id) ? ' on' : ''), '★');
+  const star = el('button', 'fav-star' + (isFav('live', item.id) ? ' on' : ''), '★');
+  star.title = 'Favorite';
   star.onclick = (e) => { e.stopPropagation(); toggleFav('live', item); star.classList.toggle('on'); };
-  c.appendChild(star);
+  art.appendChild(star);
 
   c.onclick = () => playLive(item, list);
   if (item.epgId) epgObserver.observe(c, item, epg);
@@ -552,6 +592,14 @@ function posterCard(item) {
   img.src = item.logo ? proxyImg(item.logo) : 'logo.png';
   img.onerror = () => { img.src = 'logo.png'; };
   c.appendChild(img);
+  const pr = item.type === 'movie' && state.progress && state.progress['movie:' + item.id];
+  if (pr && pr.d > 0) {
+    const bar = el('div', 'progress');
+    const fill = el('i');
+    fill.style.width = Math.min(100, Math.round((pr.t / pr.d) * 100)) + '%';
+    bar.appendChild(fill);
+    c.appendChild(bar);
+  }
   c.appendChild(el('div', 'title', item.name));
   c.appendChild(el('div', 'sub', item.rating ? '★ ' + item.rating : (item.type === 'series' ? 'Serial' : 'Film')));
   c.onclick = () => (item.type === 'movie' ? openMovie(item) : openSeries(item));
@@ -593,7 +641,12 @@ function renderFavorites() {
 }
 
 async function pushRecent(item) {
-  state.recent = [item, ...state.recent.filter((x) => !(x.type === item.type && String(x.id) === String(item.id)))].slice(0, 20);
+  // Pastram cate 20 din fiecare: canalele nu imping filmele afara din istoric si invers.
+  const rest = state.recent.filter((x) => !(x.type === item.type && String(x.id) === String(item.id)));
+  const all = [item, ...rest];
+  const lives = all.filter((x) => x.type === 'live').slice(0, 20);
+  const vods = all.filter((x) => x.type !== 'live').slice(0, 20);
+  state.recent = all.filter((x) => lives.includes(x) || vods.includes(x));
   await window.rohd.store.set('recent', state.recent);
 }
 
@@ -781,6 +834,8 @@ function openPlayer(title) {
 }
 
 function closePlayer() {
+  saveProgress(true);
+  if (state.view === 'home') setTimeout(renderContinue, 0);
   playToken++;
   clearTimeout(startTimer);
   Player.destroy();
@@ -897,6 +952,7 @@ function showPlayerError(msg) {
 }
 
 async function playLive(item, list) {
+  state.nowMovie = null;
   state.playlist = (list || []).filter((x) => x.type === 'live');
   state.playIndex = state.playlist.findIndex((x) => String(x.id) === String(item.id));
   await pushRecent(item);
@@ -907,12 +963,14 @@ async function playLive(item, list) {
 
 async function playMovie(item) {
   state.playlist = [];
+  state.nowMovie = item;
   await pushRecent(item);
   await startStream(state.api.movieUrl(item.id, item.ext), item.name, false);
 }
 
 async function playEpisode(ep, seriesName, season) {
   state.playlist = [];
+  state.nowMovie = null;
   const title = seriesName + ' - S' + season + 'E' + (ep.episode_num || '');
   await startStream(state.api.episodeUrl(ep.id, ep.container_extension), title, false);
 }
@@ -945,6 +1003,30 @@ video.addEventListener('timeupdate', () => {
     $('#pl-seek').value = String((video.currentTime / video.duration) * 1000);
   } else {
     $('#pl-dur').textContent = 'LIVE';
+  }
+});
+
+// Pozitia in film se salveaza la 10 secunde si la iesire; la redeschidere continua de acolo.
+let lastSave = 0;
+async function saveProgress(force) {
+  const m = state.nowMovie;
+  if (!m || isLiveNow || !isFinite(video.duration) || video.duration < 60) return;
+  const now = Date.now();
+  if (!force && now - lastSave < 10000) return;
+  lastSave = now;
+  const key = 'movie:' + m.id;
+  const t = video.currentTime;
+  if (t > video.duration - 90) delete state.progress[key];        // vazut pana la final
+  else if (t > 30) state.progress[key] = { t: Math.round(t), d: Math.round(video.duration) };
+  await window.rohd.store.set('progress', state.progress);
+}
+video.addEventListener('timeupdate', () => { saveProgress(false); });
+video.addEventListener('loadedmetadata', () => {
+  const m = state.nowMovie;
+  const pr = m && state.progress['movie:' + m.id];
+  if (pr && !isLiveNow && isFinite(video.duration) && pr.t < video.duration - 90) {
+    video.currentTime = pr.t;
+    toast('Continui de la ' + fmtTime(pr.t));
   }
 });
 

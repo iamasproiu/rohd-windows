@@ -48,7 +48,13 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 640,
     show: false,
-    backgroundColor: '#0b0b0d',
+    backgroundColor: '#000000',
+    // Fara bara de titlu a sistemului: interfata isi deseneaza singura butoanele
+    // (minimizare / maximizare / inchidere) in acelasi stil negru. Pe macOS raman
+    // butoanele native, integrate in bara de sus.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 22 } }
+      : { frame: false, thickFrame: true }),
     title: CONFIG.APP_NAME,
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     autoHideMenuBar: true,
@@ -69,6 +75,12 @@ async function createWindow() {
     }
   });
   win.on('closed', () => { win = null; });
+
+  const sendState = () => {
+    if (!win) return;
+    win.webContents.send('win:state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });
+  };
+  for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, sendState);
 
   // Linkurile externe se deschid in browser, nu in aplicatie.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -205,6 +217,7 @@ ipcMain.handle('app:info', () => ({
   version: CONFIG.APP_VERSION,
   proxyPort,
   imgPort,
+  platform: process.platform,
   userAgent: server.getUserAgent(),
   ...portalConfig()
 }));
@@ -221,6 +234,14 @@ ipcMain.handle('app:keepAwake', (_e, on) => {
   }
   return true;
 });
+
+ipcMain.handle('win:minimize', () => { if (win) win.minimize(); });
+ipcMain.handle('win:toggleMaximize', () => {
+  if (!win) return false;
+  if (win.isMaximized()) win.unmaximize(); else win.maximize();
+  return win.isMaximized();
+});
+ipcMain.handle('win:close', () => { if (win) win.close(); });
 
 ipcMain.handle('win:fullscreen', (_e, on) => {
   if (!win) return false;

@@ -12,10 +12,25 @@
 </head>
 <body>
 
+<!-- bara ferestrei: zona de tras + butoanele (doar pe Windows/Linux; pe macOS sunt cele native) -->
+<div id="titlebar" class="titlebar">
+  <div class="winctl" id="winctl">
+    <button data-act="min" title="Minimizează" aria-label="Minimizează">
+      <svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg>
+    </button>
+    <button data-act="max" title="Maximizează" aria-label="Maximizează">
+      <svg viewBox="0 0 10 10" class="i-max"><rect x=".5" y=".5" width="9" height="9"/></svg>
+      <svg viewBox="0 0 10 10" class="i-restore"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5V.5h7v7h-2"/></svg>
+    </button>
+    <button data-act="close" class="close" title="Închide" aria-label="Închide">
+      <svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg>
+    </button>
+  </div>
+</div>
+
 <!-- ecran de incarcare -->
 <div id="splash" class="screen splash">
   <img src="logo.png" alt="RO HD" class="splash-logo">
-  <div class="splash-name">RO HD</div>
   <div class="spinner"></div>
   <div id="splash-msg" class="splash-msg">Se conectează la portal...</div>
   <button id="splash-retry" class="btn hidden">Reîncearcă</button>
@@ -56,9 +71,16 @@
       <button class="tab" data-view="favorites">Favorite</button>
     </nav>
     <div class="topbar-right">
-      <input id="search" class="search" type="search" placeholder="Caută...">
-      <button id="btn-notif" class="icon-btn" title="Notificări">&#9873;</button>
-      <button id="btn-settings" class="icon-btn" title="Setări">&#9881;</button>
+      <label class="search-wrap">
+        <svg viewBox="0 0 24 24" class="ico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="search" class="search" type="search" placeholder="Titluri, canale" spellcheck="false">
+      </label>
+      <button id="btn-notif" class="icon-btn" title="Notificări" aria-label="Notificări">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      </button>
+      <button id="btn-settings" class="icon-btn" title="Setări" aria-label="Setări">
+        <svg viewBox="0 0 24 24" class="ico"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
     </div>
   </header>
 
@@ -71,7 +93,9 @@
   <video id="video" playsinline></video>
   <div class="player-ui">
     <div class="player-top">
-      <button id="pl-back" class="icon-btn big" title="Înapoi (Esc)">&#8592;</button>
+      <button id="pl-back" class="icon-btn big" title="Înapoi (Esc)" aria-label="Înapoi">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
       <div class="player-title" id="pl-title"></div>
       <div class="player-engine" id="pl-engine"></div>
     </div>
