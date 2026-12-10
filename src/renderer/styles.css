@@ -41,7 +41,7 @@ a:hover{color:var(--text);text-decoration:underline}
 /* ---------------- bara ferestrei ---------------- */
 .titlebar{position:fixed;top:0;left:0;right:0;height:36px;z-index:100;
   -webkit-app-region:drag;pointer-events:none}
-.winctl{position:absolute;top:0;right:0;display:flex;pointer-events:auto;-webkit-app-region:no-drag}
+.winctl{position:fixed;top:0;right:0;z-index:101;display:flex;-webkit-app-region:no-drag}
 .winctl button{width:46px;height:36px;border:none;background:transparent;color:#cfcfcf;
   display:grid;place-items:center;transition:background .12s,color .12s}
 .winctl button:hover{background:rgba(255,255,255,.1);color:#fff}
@@ -51,7 +51,12 @@ a:hover{color:var(--text);text-decoration:underline}
 .winctl .i-restore{display:none}
 body.maximized .winctl .i-max{display:none}
 body.maximized .winctl .i-restore{display:block}
-body.mac .winctl,body.fullscreen .titlebar{display:none}
+body.mac .winctl,body.fullscreen .winctl,body.fullscreen .titlebar{display:none}
+/* in timpul redarii, interfata din spate nu se mai deseneaza */
+body.playing #app{visibility:hidden}
+body.playing #app *{visibility:hidden;animation:none !important}
+body.playing .winctl{transition:opacity .35s}
+body.playing:has(.player-ui.idle) .winctl{opacity:0}
 
 /* ---------------- splash ---------------- */
 .splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#000}
@@ -260,7 +265,8 @@ h2.section{margin:4px 0 16px;font-size:22px;font-weight:700;letter-spacing:-.015
 .player video{width:100%;height:100%;background:#000;object-fit:contain}
 .player-ui{position:absolute;inset:0;display:flex;flex-direction:column;
   justify-content:space-between;opacity:1;transition:opacity .35s}
-.player-ui.idle{opacity:0;cursor:none}
+.player-ui.idle{opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
+.player:has(.player-ui.idle){cursor:none}
 .player-top{display:flex;align-items:center;gap:14px;padding:18px var(--pad) 40px;
   background:linear-gradient(180deg,rgba(0,0,0,.8),transparent);-webkit-app-region:drag}
 .player-top button{-webkit-app-region:no-drag}
@@ -290,7 +296,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1)}
   box-shadow:inset 3px 0 0 var(--red),0 20px 60px rgba(0,0,0,.6)}
 
 /* ---------------- fereastra modala (detalii) ---------------- */
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:flex;
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:flex;-webkit-app-region:no-drag;
   align-items:center;justify-content:center;z-index:60;animation:fade .2s ease}
 @keyframes fade{from{opacity:0}}
 .modal-box{position:relative;width:min(960px,92vw);max-height:88vh;overflow:auto;

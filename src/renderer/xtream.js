@@ -6,7 +6,10 @@ export const proxy = (url) => '/p/s?u=' + b64url(url);
 // ocupe conexiunile de care au nevoie streamurile.
 let imgBase = '';
 export const setImageBase = (b) => { imgBase = b || ''; };
-export const proxyImg = (url) => (url ? imgBase + '/p/i?u=' + b64url(url) : '');
+// Posterele TMDB vin des la 600-2000 px. Cerem marimea de care are nevoie ecranul:
+// de cateva ori mai putina memorie si descarcare.
+const tmdbSize = (url, size) => String(url).replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//i, '$1' + size + '/');
+export const proxyImg = (url, size = 'w342') => (url ? imgBase + '/p/i?u=' + b64url(tmdbSize(url, size)) : '');
 
 export function b64url(str) {
   return btoa(unescape(encodeURIComponent(str)))

@@ -298,7 +298,7 @@ async function loadHero(hero) {
 
     hero.innerHTML = '';
     const bg = el('img', 'hero-bg');
-    bg.src = proxyImg(backdrop);
+    bg.src = proxyImg(backdrop, 'w1280');
     bg.onerror = () => { bg.style.display = 'none'; };
     hero.appendChild(bg);
     hero.appendChild(el('div', 'hero-shade'));
@@ -487,19 +487,37 @@ function normalize(kind, it) {
   return { type: 'series', id: it.series_id, name: it.name, logo: it.cover, rating: it.rating, plot: it.plot };
 }
 
+// Categoriile mari au mii de titluri: le desenam cate 60, pe masura ce derulezi.
+function fillInChunks(grid, items, make) {
+  let i = 0;
+  const more = () => {
+    const part = document.createDocumentFragment();
+    for (const end = Math.min(i + 60, items.length); i < end; i++) part.appendChild(make(items[i]));
+    grid.appendChild(part);
+    if (i >= items.length) return;
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      more();
+    }, { root: $('#view'), rootMargin: '900px' });
+    io.observe(grid.lastElementChild);
+  };
+  more();
+}
+
 function gridFor(items) {
   const live = items.filter((x) => x.type === 'live');
   const rest = items.filter((x) => x.type !== 'live');
   const wrap = document.createDocumentFragment();
   if (live.length) {
     const g = el('div', 'grid channels');
-    for (const it of live) g.appendChild(liveCard(it, live));
+    fillInChunks(g, live, (it) => liveCard(it, live));
     wrap.appendChild(g);
   }
   if (rest.length) {
     const g = el('div', 'grid posters');
     g.style.marginTop = live.length ? '16px' : '0';
-    for (const it of rest) g.appendChild(posterCard(it));
+    fillInChunks(g, rest, posterCard);
     wrap.appendChild(g);
   }
   const holder = el('div');
@@ -551,7 +569,8 @@ const epgObserver = (() => {
   const seen = new WeakSet();
 
   const pump = () => {
-    while (active < 2 && pending.length) {
+    // Fara cereri de program TV in timpul redarii: conexiunea e a canalului.
+    while (active < 2 && pending.length && !document.body.classList.contains('playing')) {
       const task = pending.shift();
       active++;
       task().finally(() => { active--; pump(); });
@@ -581,7 +600,8 @@ const epgObserver = (() => {
     observe(card, item, node) {
       card._epg = { item, node };
       io.observe(card);
-    }
+    },
+    resume: () => pump()
   };
 })();
 
@@ -829,6 +849,8 @@ function openPlayer(title) {
   $('#pl-error').classList.add('hidden');
   $('#pl-spinner').classList.remove('hidden');
   player.classList.remove('hidden');
+  // Interfata din spate nu se mai deseneaza cat timp ruleaza video.
+  document.body.classList.add('playing');
   window.rohd.keepAwake(true);
   resetUiTimer();
 }
@@ -843,6 +865,8 @@ function closePlayer() {
   video.removeAttribute('src');
   video.load();
   player.classList.add('hidden');
+  document.body.classList.remove('playing');
+  epgObserver.resume();
   window.rohd.keepAwake(false);
   window.rohd.fullscreen(false);
 }
@@ -873,6 +897,12 @@ function diag(...a) {
   if (window.__rohdLog.length > 100) window.__rohdLog.shift();
   console.info('[rohd]', line);
 }
+// O data pe minut notam cate cadre s-au pierdut: arata daca laptopul nu face fata decodarii.
+setInterval(() => {
+  if (player.classList.contains('hidden') || video.paused) return;
+  const q = video.getVideoPlaybackQuality();
+  diag('cadre pierdute ' + q.droppedVideoFrames + '/' + q.totalVideoFrames, video.videoWidth + 'x' + video.videoHeight);
+}, 60000);
 const START_TIMEOUT_MS = 15000;
 
 function panelFormat() {
@@ -894,11 +924,13 @@ function liveFormatFor(streamId) {
 
 const ENGINE_LABEL = { hls: 'HLS', mpegts: 'MPEG-TS', native: 'Direct' };
 let playToken = 0;
+let resumeDone = false;   // saltul "continua de unde ai ramas" se face o data, nu la fiecare reconectare
 let startTimer = null;
 
 async function startStream(url, title, live, retry) {
   diag('play', live ? 'live' : 'vod', retry ? retry.fmt + '/' + retry.why : '-', url);
   isLiveNow = live;
+  resumeDone = false;
   const token = ++playToken;
   let started = false;
   let switched = false;
@@ -926,6 +958,12 @@ async function startStream(url, title, live, retry) {
   try {
     await Player.play(video, url, {
       live,
+      onStatus: (msg) => {
+        if (token !== playToken) return;
+        diag(msg);
+        $('#pl-spinner').classList.remove('hidden');
+        resetUiTimer();
+      },
       onEngine: (engine, ct) => {
         if (token !== playToken) return;
         diag('engine', engine, 'content-type=' + ct);
@@ -993,10 +1031,16 @@ $('#pl-seek').oninput = (e) => {
   video.currentTime = (e.target.value / 1000) * video.duration;
 };
 
-video.addEventListener('playing', () => { $('#pl-spinner').classList.add('hidden'); $('#pl-play').innerHTML = '&#10074;&#10074;'; });
+video.addEventListener('playing', () => { $('#pl-error').classList.add('hidden'); $('#pl-spinner').classList.add('hidden'); $('#pl-play').innerHTML = '&#10074;&#10074;'; });
 video.addEventListener('pause', () => { $('#pl-play').innerHTML = '&#9658;'; });
-video.addEventListener('waiting', () => $('#pl-spinner').classList.remove('hidden'));
+video.addEventListener('waiting', () => {
+  if (player.classList.contains('hidden')) return;
+  $('#pl-spinner').classList.remove('hidden');
+  resetUiTimer();
+});
+const playerUi = document.querySelector('.player-ui');
 video.addEventListener('timeupdate', () => {
+  if (playerUi.classList.contains('idle')) return;   // nimic de redesenat cat e ascuns
   $('#pl-time').textContent = fmtTime(video.currentTime);
   if (!isLiveNow && isFinite(video.duration)) {
     $('#pl-dur').textContent = fmtTime(video.duration);
@@ -1024,6 +1068,8 @@ video.addEventListener('timeupdate', () => { saveProgress(false); });
 video.addEventListener('loadedmetadata', () => {
   const m = state.nowMovie;
   const pr = m && state.progress['movie:' + m.id];
+  if (resumeDone) return;
+  resumeDone = true;
   if (pr && !isLiveNow && isFinite(video.duration) && pr.t < video.duration - 90) {
     video.currentTime = pr.t;
     toast('Continui de la ' + fmtTime(pr.t));
@@ -1040,7 +1086,11 @@ function fmtTime(s) {
 function resetUiTimer() {
   document.querySelector('.player-ui').classList.remove('idle');
   clearTimeout(uiTimer);
-  uiTimer = setTimeout(() => document.querySelector('.player-ui').classList.add('idle'), 3200);
+  uiTimer = setTimeout(() => {
+    // Cat se incarca sau e o eroare, comenzile raman pe ecran.
+    const busy = !$('#pl-spinner').classList.contains('hidden') || !$('#pl-error').classList.contains('hidden');
+    if (busy) resetUiTimer(); else document.querySelector('.player-ui').classList.add('idle');
+  }, 3200);
 }
 player.addEventListener('mousemove', resetUiTimer);
 player.addEventListener('dblclick', () => window.rohd.fullscreen());
@@ -1167,6 +1217,13 @@ function renderPlayerSettings() {
   };
   fu.appendChild(ua);
   wrap.appendChild(fu);
+
+  const copy = el('button', 'btn', 'Copiază jurnalul playerului');
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(window.__rohdLog.join('\n') || 'Jurnalul este gol.');
+    toast('Jurnal copiat');
+  };
+  wrap.appendChild(copy);
   return wrap;
 }
 

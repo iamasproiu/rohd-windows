@@ -57,10 +57,13 @@ function rewritePlaylist(text, baseUrl, prefix) {
 }
 
 // GET upstream cu urmarirea redirecturilor (panoul XUI da 302 catre load balancer).
-function upstream(url, headers, cb, redirects = 0, timeoutMs = 30000) {
+// "link" leaga cererea de client: cand playerul renunta, inchidem si conexiunea spre server.
+function upstream(url, headers, cb, redirects, timeoutMs, link) {
   let target;
   try { target = new URL(url); } catch (e) { return cb(e); }
+  if (link.closed) return;
   const mod = target.protocol === 'https:' ? https : http;
+  let answered = false;
   const req = mod.request(target, {
     method: 'GET',
     headers: { 'User-Agent': currentUA, ...headers, host: target.host },
@@ -70,13 +73,36 @@ function upstream(url, headers, cb, redirects = 0, timeoutMs = 30000) {
     if (loc && res.statusCode >= 300 && res.statusCode < 400) {
       if (redirects >= 6) return cb(new Error('Prea multe redirecturi'));
       res.resume();
-      return upstream(new URL(loc, target).toString(), headers, cb, redirects + 1, timeoutMs);
+      answered = true;
+      return upstream(new URL(loc, target).toString(), headers, cb, redirects + 1, timeoutMs, link);
     }
+    answered = true;
+    // Termenul e doar pana la raspuns. Dupa, vezi watchIdle: o pauza ceruta de player nu e o pana.
+    req.setTimeout(0);
     cb(null, res, target.toString());
   });
+  link.req = req;
   req.setTimeout(timeoutMs, () => req.destroy(new Error('Timeout la sursa')));
-  req.on('error', (e) => cb(e));
+  // Dupa raspuns, erorile se trateaza pe raspuns (vezi handler), nu a doua oara aici.
+  req.on('error', (e) => { if (!answered && !link.closed) { answered = true; cb(e); } });
   req.end();
+}
+
+/**
+ * Taie conexiunea doar daca SERVERUL tace, nu si cand playerul are buffer destul si nu mai citeste.
+ * Cand sursa se rupe, handlerul taie si spre player, care reia cu Range de unde a ramas.
+ */
+function watchIdle(up, res, ms) {
+  let last = Date.now();
+  up.on('data', () => { last = Date.now(); });
+  res.on('drain', () => { last = Date.now(); });
+  const t = setInterval(() => {
+    if (res.writableNeedDrain) { last = Date.now(); return; }
+    if (Date.now() - last > ms) up.destroy(new Error('Serverul nu mai trimite date'));
+  }, 2000);
+  const stop = () => clearInterval(t);
+  up.on('close', stop);
+  res.on('close', stop);
 }
 
 function serveStatic(req, res, urlPath) {
@@ -134,6 +160,9 @@ function handler(req, res) {
         const fwd = {};
         if (req.headers.range) fwd.range = req.headers.range;
 
+        const link = { closed: false, req: null };
+        res.on('close', () => { link.closed = true; if (link.req) link.req.destroy(); });
+
         upstream(target, fwd, (err, up, finalUrl) => {
           if (err) {
             if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
@@ -146,7 +175,14 @@ function handler(req, res) {
             const fu = new URL(finalUrl);
             console.log('[proxy]', up.statusCode, ct, fu.host, '.../' + fu.pathname.split('/').pop());
           }
-          if (p === '/p/s' && isPlaylist(ct, finalUrl)) {
+          // Sursa s-a rupt la mijloc: taiem si spre player, ca sa reincerce imediat
+          // (altfel astepta la nesfarsit restul bucatii).
+          up.on('error', () => res.destroy());
+          up.on('aborted', () => res.destroy());
+          watchIdle(up, res, p === '/p/i' ? IMAGE_TIMEOUT_MS : 20000);
+          const ok = up.statusCode >= 200 && up.statusCode < 300;
+          // Un 503 de la panou ramane 503: hls.js il reincearca. Ca lista goala, il oprea.
+          if (p === '/p/s' && ok && isPlaylist(ct, finalUrl)) {
             let body = '';
             up.setEncoding('utf8');
             up.on('data', (c) => { body += c; });
@@ -159,17 +195,19 @@ function handler(req, res) {
               });
               res.end(out);
             });
-            up.on('error', () => res.end());
             return;
           }
-          const headers = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+          const headers = {
+            'Access-Control-Allow-Origin': '*',
+            // Logo-urile si posterele raman in cache o zi, nu se mai descarca la fiecare pagina.
+            'Cache-Control': p === '/p/i' && ok ? 'public, max-age=86400' : 'no-store'
+          };
           for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
             if (up.headers[h]) headers[h] = up.headers[h];
           }
           res.writeHead(up.statusCode || 200, headers);
           up.pipe(res);
-          res.on('close', () => up.destroy());
-        }, 0, p === '/p/i' ? IMAGE_TIMEOUT_MS : 30000);
+        }, 0, p === '/p/i' ? IMAGE_TIMEOUT_MS : 20000, link);
         return;
       }
 

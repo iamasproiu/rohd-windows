@@ -18,7 +18,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Instaleaza dependintele
@@ -34,6 +34,11 @@ jobs:
           # avertismentul "Unknown publisher". Fara ele, buildul merge nesemnat.
           CSC_LINK: ${{ secrets.WINDOWS_CERT }}
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+
+      # Daca butoanele ferestrei nu raspund la mouse, versiunea nu se publica.
+      - name: Testeaza butoanele ferestrei pe Windows
+        run: node scripts/wintest.js
+        timeout-minutes: 5
 
       - name: Urca instalerul ca artifact
         uses: actions/upload-artifact@v4

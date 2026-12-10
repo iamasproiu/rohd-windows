@@ -75,6 +75,15 @@ ROHD_TEST_USER=... ROHD_TEST_PASS=... node scripts/uitest.js   # test automat cu
 ```
 `scripts/steps.json` contine pasii testului; capturile se salveaza in `/tmp/rohd-ui`.
 
+Teste de stabilitate (Node 22+, nu ating serverul real):
+```
+node scripts/soak.js . 9621 m3u8 220 <folder cu seg000.ts...>   # canal cu pene de server
+node scripts/soak.js . 9622 mp4 240 <folder cu film.mp4>        # film cu conexiuni rupte
+CPU=6 node scripts/soak.js ...                                  # interfata incetinita de 6 ori
+node scripts/wintest.js                                         # doar Windows: butoanele ferestrei
+```
+`wintest.js` ruleaza si pe GitHub: daca butoanele nu raspund, versiunea nu se publica.
+
 ## Cum functioneaza pe dinauntru
 
 - `src/main/main.js` - procesul principal Electron, fereastra, IPC, coada de cereri

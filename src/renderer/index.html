@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' blob: data: http: https:; connect-src 'self' http: https:;">
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' blob: data: http: https:; connect-src 'self' http: https:; worker-src 'self' blob:;">
 <title>RO HD</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" href="logo.png">
@@ -12,21 +12,8 @@
 </head>
 <body>
 
-<!-- bara ferestrei: zona de tras + butoanele (doar pe Windows/Linux; pe macOS sunt cele native) -->
-<div id="titlebar" class="titlebar">
-  <div class="winctl" id="winctl">
-    <button data-act="min" title="Minimizează" aria-label="Minimizează">
-      <svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg>
-    </button>
-    <button data-act="max" title="Maximizează" aria-label="Maximizează">
-      <svg viewBox="0 0 10 10" class="i-max"><rect x=".5" y=".5" width="9" height="9"/></svg>
-      <svg viewBox="0 0 10 10" class="i-restore"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5V.5h7v7h-2"/></svg>
-    </button>
-    <button data-act="close" class="close" title="Închide" aria-label="Închide">
-      <svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg>
-    </button>
-  </div>
-</div>
+<!-- zona de sus de care se trage fereastra -->
+<div id="titlebar" class="titlebar"></div>
 
 <!-- ecran de incarcare -->
 <div id="splash" class="screen splash">
@@ -121,6 +108,22 @@
     <button id="modal-close" class="icon-btn modal-x">&times;</button>
     <div id="modal-body"></div>
   </div>
+</div>
+
+<!-- Butoanele ferestrei (Windows/Linux; pe macOS sunt cele native).
+     TREBUIE sa ramana ULTIMELE in pagina: Windows aduna zonele "drag" si "no-drag" in ordinea
+     din document, iar o bara "drag" aflata dupa ele le-ar acoperi si clicul ar trage fereastra. -->
+<div class="winctl" id="winctl">
+  <button data-act="min" title="Minimizează" aria-label="Minimizează">
+    <svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg>
+  </button>
+  <button data-act="max" title="Maximizează" aria-label="Maximizează">
+    <svg viewBox="0 0 10 10" class="i-max"><rect x=".5" y=".5" width="9" height="9"/></svg>
+    <svg viewBox="0 0 10 10" class="i-restore"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5V.5h7v7h-2"/></svg>
+  </button>
+  <button data-act="close" class="close" title="Închide" aria-label="Închide">
+    <svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg>
+  </button>
 </div>
 
 <script type="module" src="app.js"></script>
